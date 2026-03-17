@@ -1,0 +1,194 @@
+```html
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>インクバトルDX 完全版</title>
+<style>
+body{margin:0;background:#111;color:white;font-family:sans-serif;text-align:center}
+h1{margin:8px}
+canvas{background:#ddd;border:4px solid white;cursor:none}
+#ui{margin-top:5px;font-size:18px}
+#inkbar{width:200px;height:15px;background:#444;margin:auto;border-radius:10px;overflow:hidden}
+#ink{height:100%;background:#4b7bff;width:100%}
+</style>
+</head>
+<body>
+<h1>インクバトルDX</h1>
+<p>WASD移動 / クリック射撃 / Shiftでイカ状態</p>
+<canvas id="game" width="800" height="500"></canvas>
+<div id="ui">
+時間: <span id="time">60</span>秒  
+あなた: <span id="pScore">0</span>  
+敵: <span id="eScore">0</span>
+<div id="inkbar"><div id="ink"></div></div>
+</div>
+<script>
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+
+const gridSize=20;
+const cols=canvas.width/gridSize;
+const rows=canvas.height/gridSize;
+
+let grid=[];
+for(let y=0;y<rows;y++){grid[y]=[];for(let x=0;x<cols;x++)grid[y][x]=0}
+
+let player={x:120,y:120,spawnX:120,spawnY:120,ink:100,maxInk:100};
+
+let enemies=[];
+for(let i=0;i<3;i++){
+enemies.push({x:500+Math.random()*200,y:100+Math.random()*300,dir:Math.random()*6.28,hp:3,shootTimer:0});
+}
+
+let bullets=[];
+let particles=[];
+let keys={};
+let mouseX=0,mouseY=0;
+
+addEventListener("keydown",e=>keys[e.key.toLowerCase()]=true);
+addEventListener("keyup",e=>keys[e.key.toLowerCase()]=false);
+
+canvas.addEventListener("mousemove",e=>{
+const rect=canvas.getBoundingClientRect();
+mouseX=e.clientX-rect.left;
+mouseY=e.clientY-rect.top;
+});
+
+canvas.addEventListener("click",e=>{
+if(player.ink<=5)return;
+player.ink-=5;
+const rect=canvas.getBoundingClientRect();
+const mx=e.clientX-rect.left;
+const my=e.clientY-rect.top;
+const angle=Math.atan2(my-player.y,mx-player.x);
+bullets.push({x:player.x,y:player.y,vx:Math.cos(angle)*6,vy:Math.sin(angle)*6,owner:1});
+});
+
+function movePlayer(){
+let speed=2;
+const gx=Math.floor(player.x/gridSize);
+const gy=Math.floor(player.y/gridSize);
+let squid=keys["shift"];
+if(squid && grid[gy] && grid[gy][gx]==1)speed=4;
+if(keys["w"])player.y-=speed;
+if(keys["s"])player.y+=speed;
+if(keys["a"])player.x-=speed;
+if(keys["d"])player.x+=speed;
+if(squid && grid[gy] && grid[gy][gx]==1)player.ink=Math.min(player.maxInk,player.ink+0.5);
+}
+
+function moveEnemies(){
+for(let e of enemies){
+let angle=Math.atan2(player.y-e.y,player.x-e.x);
+e.dir+=Math.random()*0.2-0.1;
+e.x+=Math.cos(angle)*0.8;
+e.y+=Math.sin(angle)*0.8;
+
+e.shootTimer++;
+if(e.shootTimer>40){
+bullets.push({x:e.x,y:e.y,vx:Math.cos(angle)*4,vy:Math.sin(angle)*4,owner:2});
+e.shootTimer=0;
+}
+}
+}
+
+function updateBullets(){
+for(let b of bullets){
+b.x+=b.vx;b.y+=b.vy;
+
+let dx=b.x-player.x;
+let dy=b.y-player.y;
+let dist=Math.sqrt(dx*dx+dy*dy);
+if(b.owner==2 && dist<10){player.x=player.spawnX;player.y=player.spawnY;player.ink=player.maxInk}
+
+for(let e of enemies){
+let dx=b.x-e.x;
+let dy=b.y-e.y;
+let dist=Math.sqrt(dx*dx+dy*dy);
+if(b.owner==1 && dist<10){
+e.hp--;
+if(e.hp<=0){e.x=500+Math.random()*200;e.y=100+Math.random()*300;e.hp=3}
+}
+}
+
+const gx=Math.floor(b.x/gridSize);
+const gy=Math.floor(b.y/gridSize);
+if(gx>=0 && gy>=0 && gx<cols && gy<rows){
+grid[gy][gx]=b.owner;
+for(let i=0;i<6;i++)particles.push({x:b.x,y:b.y,vx:Math.random()*4-2,vy:Math.random()*4-2,life:20,owner:b.owner});
+}
+}
+
+bullets=bullets.filter(b=>b.x>0&&b.x<canvas.width&&b.y>0&&b.y<canvas.height);
+}
+
+function updateParticles(){
+for(let p of particles){p.x+=p.vx;p.y+=p.vy;p.life--}
+particles=particles.filter(p=>p.life>0);
+}
+
+function drawGrid(){
+let ps=0,es=0;
+for(let y=0;y<rows;y++){
+for(let x=0;x<cols;x++){
+if(grid[y][x]==1){ctx.fillStyle="#4b7bff";ps++}
+else if(grid[y][x]==2){ctx.fillStyle="#ff4b4b";es++}
+else ctx.fillStyle="#ddd";
+ctx.fillRect(x*gridSize,y*gridSize,gridSize,gridSize);
+}
+}
+
+document.getElementById("pScore").textContent=ps;
+document.getElementById("eScore").textContent=es;
+}
+
+function drawPlayer(){ctx.fillStyle="#4b7bff";ctx.beginPath();ctx.arc(player.x,player.y,10,0,Math.PI*2);ctx.fill()}
+
+function drawEnemies(){ctx.fillStyle="#ff4b4b";for(let e of enemies){ctx.beginPath();ctx.arc(e.x,e.y,10,0,Math.PI*2);ctx.fill()}}
+
+function drawBullets(){ctx.fillStyle="black";for(let b of bullets){ctx.beginPath();ctx.arc(b.x,b.y,4,0,Math.PI*2);ctx.fill()}}
+
+function drawParticles(){
+for(let p of particles){
+ctx.fillStyle=p.owner==1?"#4b7bff":"#ff4b4b";
+ctx.beginPath();ctx.arc(p.x,p.y,3,0,Math.PI*2);ctx.fill();
+}
+}
+
+function drawCrosshair(){
+ctx.strokeStyle="black";ctx.lineWidth=2;
+ctx.beginPath();ctx.arc(mouseX,mouseY,10,0,Math.PI*2);ctx.stroke();
+}
+
+function updateInkBar(){document.getElementById("ink").style.width=(player.ink/player.maxInk*100)+"%"}
+
+let time=60;
+setInterval(()=>{
+time--;
+document.getElementById("time").textContent=time;
+if(time<=0){alert("バトル終了！");location.reload();}
+},1000);
+
+function gameLoop(){
+movePlayer();
+moveEnemies();
+updateBullets();
+updateParticles();
+
+drawGrid();
+drawPlayer();
+drawEnemies();
+drawBullets();
+drawParticles();
+drawCrosshair();
+
+updateInkBar();
+requestAnimationFrame(gameLoop);
+}
+
+gameLoop();
+</script>
+</body>
+</html>
+```
